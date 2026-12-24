@@ -430,13 +430,17 @@
 
   async function openFile(file, handle = null) {
     if (!confirmDiscard()) return;
-    const bytes = await readFile(file);
+    loadDrawing(file.name, await readFile(file), handle);
+  }
+
+  /** Shows a file's bytes as the drawing. The caller has asked about unsaved changes. */
+  function loadDrawing(name, bytes, handle = null) {
     leaveServer();
-    const answer = cmd({ cmd: "open", name: file.name }, bytes);
-    if (answer.error) return message(`Couldn't open ${file.name}`, answer.error);
-    fileName = file.name;
+    const answer = cmd({ cmd: "open", name }, bytes);
+    if (answer.error) return message(`Couldn't open ${name}`, answer.error);
+    fileName = name;
     fileHandle = handle;
-    const ext = file.name.split(".").pop().toLowerCase();
+    const ext = name.split(".").pop().toLowerCase();
     fileFormat = ext === "xb" ? "xb" : ext === "bin" ? "bin" : "ans";
     viewport.scrollTo(0, 0);
     refresh();
@@ -479,6 +483,230 @@
     const f = e.dataTransfer.files[0];
     if (f) openFile(f);
   });
+
+  // MARK: - aSCIIaRENA (collections from asciiarena.se, through its public API)
+
+  const ARENA = "https://asciiarena.se";
+  const ARENA_PAGE = 50;
+  const arena = { items: [], page: 0, pages: 0, total: 0, selected: -1, request: null, opening: null, timer: null };
+
+  // The characters of CP437's upper half, for the PC collections (the API sends Unicode).
+  const CP437_HIGH = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
+  const CP437_CODES = new Map([...CP437_HIGH].map((c, i) => [c, 128 + i]));
+
+  async function arenaGet(path, signal) {
+    let response;
+    try {
+      response = await fetch(`${ARENA}/api/v1${path}`, { signal });
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      throw new Error("aSCIIaRENA can't be reached. Check your internet connection.");
+    }
+    if (response.status === 429) throw new Error("aSCIIaRENA is getting too many requests. Wait a minute and try again.");
+    if (!response.ok) throw new Error(`aSCIIaRENA answered with an error (${response.status}).`);
+    return response.json();
+  }
+
+  /** LhA and zip files: the API has no readable text for these. */
+  const isArchive = (c) => /^archive$/i.test(c.type) || /\.(lha|lzh|lzx|zip)$/i.test(c.filename);
+
+  /** The API's text as an 8-bit file with SAUCE info: the width, the font and who made it. */
+  function arenaFile(colly, text) {
+    const pc = /^cp437$/i.test(colly.type) || /[\u0100-\uffff]/.test(text);
+    const lines = text.replace(/\r\n?/g, "\n").split("\n").map((line) => {
+      let out = "";
+      for (const c of line) {
+        if (c === "\t") out += " ".repeat(8 - (out.length % 8));
+        else if (c >= " ") out += c;
+      }
+      return out.trimEnd();
+    });
+    // As wide as the art. Far longer lines are text or lost cursor codes, and wrap.
+    const columns = lines.reduce((w, l) => (l.length <= 200 ? Math.max(w, l.length) : w), 80);
+    const code = (c) => {
+      const n = c.charCodeAt(0);
+      if (n < 128) return n;
+      if (pc) return CP437_CODES.get(c) ?? 63;
+      return n < 256 ? n : 63;
+    };
+    const bytes = [];
+    for (const line of lines) {
+      for (let i = 0; i < line.length; i++) bytes.push(code(line[i]));
+      // A full line already moved the cursor to the next one.
+      if (!line.length || line.length % columns) bytes.push(10);
+    }
+    const sauce = new Uint8Array(129);
+    const put = (offset, value, length) => {
+      const field = sauce.subarray(1 + offset, 1 + offset + length).fill(32);
+      encoder.encodeInto(value, field);
+    };
+    sauce[0] = 26;
+    put(0, "SAUCE00", 7);
+    put(7, colly.name || "", 35);
+    put(42, colly.artists.join(", "), 20);
+    put(62, colly.crews.join(", "), 20);
+    put(82, "", 8);
+    const view = new DataView(sauce.buffer, 1);
+    view.setUint32(90, bytes.length, true);
+    sauce[1 + 94] = 1; // character data...
+    sauce[1 + 95] = 1; // ...ANSI
+    view.setUint16(96, columns, true);
+    sauce[1 + 105] = 2;
+    if (pc) encoder.encodeInto("IBM VGA", sauce.subarray(1 + 106));
+    const file = new Uint8Array(bytes.length + sauce.length);
+    file.set(bytes);
+    file.set(sauce, bytes.length);
+    return file;
+  }
+
+  function arenaStatus(text) {
+    $("arena-status").textContent = text;
+  }
+
+  function arenaSelect(index) {
+    arena.selected = index;
+    const rows = $("arena-list").children;
+    for (let i = 0; i < rows.length; i++) rows[i].setAttribute("aria-selected", i === index);
+    const colly = arena.items[index];
+    if (colly) {
+      rows[index].scrollIntoView({ block: "nearest" });
+      $("arena-list").setAttribute("aria-activedescendant", rows[index].id);
+    } else {
+      $("arena-list").removeAttribute("aria-activedescendant");
+    }
+    $("arena-open").disabled = !colly || isArchive(colly) || !!arena.opening;
+    const link = $("arena-link");
+    link.hidden = !colly;
+    if (colly) link.href = `${ARENA}/release/${encodeURIComponent(colly.filename)}`;
+    let note = "";
+    if (colly && isArchive(colly)) note = "This one is an archive (LhA or zip), which can't be opened here. You can get it on the site.";
+    else if (colly && /^ansi$/i.test(colly.type)) note = "aSCIIaRENA sends the text only, so ANSI colours are missing and the layout can differ.";
+    $("arena-note").textContent = note;
+  }
+
+  function arenaRow(colly, index) {
+    const row = document.createElement("div");
+    row.className = "arena-row";
+    row.id = `arena-row-${index}`;
+    row.setAttribute("role", "option");
+    if (isArchive(colly)) row.classList.add("archive");
+    const size = colly.filesize < 1024 ? `${colly.filesize} B` : `${Math.round(colly.filesize / 1024)} K`;
+    for (const text of [colly.name || colly.filename, colly.artists.join(", "), colly.crews.join(", "), colly.year || "", isArchive(colly) ? "archive" : size]) {
+      const cell = document.createElement("span");
+      cell.textContent = text;
+      cell.title = text;
+      row.appendChild(cell);
+    }
+    row.addEventListener("click", () => arenaSelect(index));
+    row.addEventListener("dblclick", arenaOpen);
+    return row;
+  }
+
+  /** Gets the first page of a new search, or the next page of this one. */
+  async function arenaLoad(more = false) {
+    if (more && (arena.request || arena.page >= arena.pages)) return;
+    clearTimeout(arena.timer);
+    arena.request?.abort();
+    const request = (arena.request = new AbortController());
+    const list = $("arena-list");
+    if (!more) {
+      arena.items = [];
+      arena.page = arena.pages = 0;
+      list.innerHTML = "";
+      list.scrollTop = 0;
+      arenaSelect(-1);
+    }
+    arenaStatus("Loading…");
+    const [sort, order] = $("arena-sort").value.split(" ");
+    const params = new URLSearchParams({ page: arena.page + 1, per_page: ARENA_PAGE, sort, order });
+    const text = $("arena-search").value.trim();
+    if (text) params.set($("arena-field").value, text);
+    try {
+      const { data, meta } = await arenaGet(`/collys?${params}`, request.signal);
+      if (arena.request !== request) return;
+      arena.page = meta.page;
+      arena.pages = meta.total_pages;
+      for (const colly of data) {
+        list.appendChild(arenaRow(colly, arena.items.length));
+        arena.items.push(colly);
+      }
+      if (meta.total) arenaStatus(`${arena.items.length} of ${meta.total} collections`);
+      else arenaStatus("Nothing found. Try another search, or search by title, artist or crew.");
+    } catch (e) {
+      if (e.name !== "AbortError" && arena.request === request) arenaStatus(e.message);
+    } finally {
+      if (arena.request === request) arena.request = null;
+    }
+  }
+
+  async function arenaOpen() {
+    const colly = arena.items[arena.selected];
+    if (!colly || isArchive(colly) || arena.opening || !confirmDiscard()) return;
+    const opening = (arena.opening = new AbortController());
+    $("arena-open").disabled = true;
+    arenaStatus(`Opening ${colly.name || colly.filename}…`);
+    try {
+      const { data } = await arenaGet(`/collys/${colly.id}/text`, opening.signal);
+      if (opening.signal.aborted) return;
+      if (!data.text) throw new Error("aSCIIaRENA has no text for this collection.");
+      const bytes = arenaFile(colly, data.text);
+      arena.opening = null;
+      $("dlg-arena").close();
+      // The name always reads as text, whatever the collection's file is called.
+      loadDrawing(/\.(xb|bin)$/i.test(colly.filename) ? `${colly.filename}.txt` : colly.filename, bytes);
+    } catch (e) {
+      if (e.name !== "AbortError") arenaStatus(e.message);
+    } finally {
+      if (arena.opening === opening) arena.opening = null;
+      if ($("dlg-arena").open) $("arena-open").disabled = false;
+    }
+  }
+
+  function arenaDialog() {
+    const dlg = $("dlg-arena");
+    dlg.onclose = () => {
+      arena.opening?.abort();
+      arena.opening = null;
+      arena.request?.abort();
+      arena.request = null;
+      clearTimeout(arena.timer);
+      refocusDrawing();
+    };
+    dlg.showModal();
+    $("arena-search").select();
+    // The last search is still there the next time.
+    if (!arena.items.length) arenaLoad();
+    else {
+      arenaSelect(arena.selected);
+      arenaStatus(`${arena.items.length} collections shown`);
+    }
+  }
+
+  $("arena-search").addEventListener("input", () => {
+    clearTimeout(arena.timer);
+    arena.timer = setTimeout(() => arenaLoad(), 350);
+  });
+  $("arena-field").addEventListener("change", () => $("arena-search").value.trim() && arenaLoad());
+  $("arena-sort").addEventListener("change", () => arenaLoad());
+  $("arena-list").addEventListener("scroll", (e) => {
+    const l = e.target;
+    if (l.scrollTop + l.clientHeight > l.scrollHeight - 120) arenaLoad(true);
+  });
+  $("dlg-arena").addEventListener("keydown", (e) => {
+    const inList = e.target === $("arena-list");
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 12, PageUp: -12 }[e.key];
+    if (step && (inList || e.target === $("arena-search"))) {
+      e.preventDefault();
+      const last = arena.items.length - 1;
+      if (last >= 0) arenaSelect(Math.min(last, Math.max(0, arena.selected + step)));
+    } else if (e.key === "Enter" && (inList || e.target === $("arena-search"))) {
+      e.preventDefault();
+      if (arena.selected >= 0) arenaOpen();
+      else arenaLoad();
+    }
+  });
+  $("arena-open").addEventListener("click", arenaOpen);
+  $("arena-cancel").addEventListener("click", () => $("dlg-arena").close());
 
   function today() {
     const d = new Date();
@@ -1043,6 +1271,7 @@
     newDrawing: () => newDrawing(80, 25),
     newFileId: () => newDrawing(45, 10),
     open: chooseOpen,
+    openArena: arenaDialog,
     connect: connectDialog,
     disconnect: () => {
       leaveServer();
@@ -1141,7 +1370,7 @@
 
   const MENUS = [
     ["File", [
-      ["New", "newDrawing"], ["New file_id", "newFileId"], ["Open…", "open"], "-",
+      ["New", "newDrawing"], ["New file_id", "newFileId"], ["Open…", "open"], ["Open from aSCIIaRENA…", "openArena"], "-",
       ["Connect to Server…", "connect"], ["Disconnect", "disconnect", () => !!st.server], "-",
       ["Import File Below Cursor…", "importFile"], "-",
       ["Save", "save"], ["Save As…", "saveAs"], ["Save Without SAUCE…", "saveWithoutSauce"],

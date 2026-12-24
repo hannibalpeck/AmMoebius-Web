@@ -65,6 +65,33 @@
   </form>
 </dialog>
 
+<dialog id="dlg-arena" aria-labelledby="arena-heading">
+  <h2 id="arena-heading">Open from aSCIIaRENA</h2>
+  <div class="arena-bar">
+    <input id="arena-search" type="text" placeholder="Search collections" aria-label="Search collections" autocomplete="off" spellcheck="false">
+    <select id="arena-field" aria-label="Search by">
+      <option value="q">Title</option>
+      <option value="artist">Artist</option>
+      <option value="crew">Crew</option>
+    </select>
+    <select id="arena-sort" aria-label="Sort by">
+      <option value="rating desc">Top rated</option>
+      <option value="views desc">Most viewed</option>
+      <option value="downloads desc">Most downloaded</option>
+      <option value="name asc">Name</option>
+    </select>
+  </div>
+  <div class="arena-row arena-head" aria-hidden="true"><span>Title</span><span>Artist</span><span>Crew</span><span>Year</span><span>Size</span></div>
+  <div id="arena-list" role="listbox" aria-label="Collections" tabindex="0"></div>
+  <p id="arena-status" class="note" role="status"></p>
+  <p id="arena-note" class="note warn"></p>
+  <menu>
+    <button type="button" id="arena-open" class="default" disabled>Open</button>
+    <button type="button" id="arena-cancel">Cancel</button>
+    <a id="arena-link" target="_blank" rel="noopener" hidden>View on asciiarena.se</a>
+  </menu>
+</dialog>
+
 <dialog id="dlg-connect">
   <form method="dialog">
     <h2>Connect to Server</h2>

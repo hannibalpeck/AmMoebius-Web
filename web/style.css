@@ -87,3 +87,21 @@ dialog .default { background: var(--accent); color: #fff; border: 1px solid #255
 .about { text-align: center; }
 .about menu { justify-content: center; }
 #message-text { white-space: pre-wrap; }
+
+/* Open from aSCIIaRENA */
+#dlg-arena { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.arena-bar { display: flex; gap: 8px; margin-bottom: 10px; }
+.arena-bar input, .arena-bar select { margin: 0; }
+.arena-bar select { width: auto; }
+.arena-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 2fr) 40px 54px; gap: 10px; padding: 3px 10px; cursor: default; user-select: none; }
+.arena-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-row span:nth-child(n+4) { text-align: right; }
+.arena-head { padding-right: 26px; color: var(--muted); font-size: 12px; }
+#arena-list { height: min(380px, 50vh); overflow-y: scroll; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.arena-row.archive { color: #999; }
+.arena-row[aria-selected="true"] { background: var(--accent); color: #fff; }
+#arena-status { min-height: 16px; }
+#arena-note { min-height: 16px; }
+#dlg-arena menu { align-items: center; }
+#arena-link { margin-right: auto; }
+#arena-open:disabled { opacity: .4; }

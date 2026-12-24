@@ -22,7 +22,7 @@ say), only servers with TLS (`wss://`, type `wss://host` in the address) can be 
 
 | Menu | |
 |---|---|
-| File | New, New file_id (45×10), Open (or drop a file on the page), Connect to Server, Disconnect, Import File Below Cursor, Save, Save As (PC ANSI, Amiga ANSI, XBin, Binary Text, Amiga ASCII, PNG image), Save Without SAUCE |
+| File | New, New file_id (45×10), Open (or drop a file on the page), Open from aSCIIaRENA, Connect to Server, Disconnect, Import File Below Cursor, Save, Save As (PC ANSI, Amiga ANSI, XBin, Binary Text, Amiga ASCII, PNG image), Save Without SAUCE |
 | Edit | Undo, Redo, Cut/Copy/Paste, Select All, Delete, Insert Mode (Insert key), Insert Row, Delete Row, Center, Amiga Keyboard, Settings |
 | Canvas | Font, Ice Colours, Canvas Size, SAUCE Info |
 | View | Amiga Mode (black text on Workbench 3.1 blue), Zoom In/Out, Actual Size |
@@ -45,6 +45,9 @@ Some shortcuts of the other versions (new window, settings, chat) belong to the 
 - **Servers**: address, port and password; `host/name` for a named drawing. Your name and group are the author and
   group in Settings. The chat and the other people's cursors appear while connected. If the connection drops, the
   drawing stays as an unsaved copy and you can reconnect.
+- **aSCIIaRENA**: File → Open from aSCIIaRENA searches the collections on [asciiarena.se](https://asciiarena.se) by
+  title, artist or crew and opens one as a drawing, with its title, artist and crew in the SAUCE info. It uses the
+  site's public API, which sends text only: ANSI collections open without colours, and LhA/zip archives can't be opened.
 - **Settings** are kept in the browser (localStorage).
 
 ## How it's built
