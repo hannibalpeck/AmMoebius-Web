@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AmMoebius</title>
+<link rel="icon" href="favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav id="menubar"></nav>
+
+  <div id="main">
+    <div id="viewport" tabindex="-1">
+      <div id="sizer"></div>
+    </div>
+    <canvas id="canvas"></canvas>
+    <textarea id="input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Drawing"></textarea>
+
+    <aside id="tools" class="panel">
+      <header><span>Tools</span><button class="close" data-close="tools" title="Close">×</button></header>
+      <button id="tool-insert">Insert: Off</button>
+      <button data-action="insertRow" title="Insert a row at the cursor (Ctrl/⌘+↑)">Insert Row</button>
+      <button data-action="deleteRow" title="Delete the cursor's row (Ctrl/⌘+↓)">Delete Row</button>
+      <button data-action="center" title="Centre the selected block, or the cursor's line if nothing is selected (Ctrl/⌘+E)">Center</button>
+      <button id="tool-amiga" title="Show the drawing as black text on the Workbench 3.1 blue. Files are not changed.">Amiga Mode: Off</button>
+      <div class="row">
+        <button id="tool-bold" class="style" title="Bold: type thicker characters, or make the selection bold. Saved in ANSI files only; not used on a server."><b>B</b></button>
+        <button id="tool-italic" class="style" title="Italic: type slanted characters, or make the selection italic. Saved in ANSI files only; not used on a server."><i>I</i></button>
+        <button id="tool-underline" class="style" title="Underline: type underlined characters, or underline the selection. Saved in ANSI files only; not used on a server."><u>U</u></button>
+      </div>
+    </aside>
+
+    <aside id="chat" class="panel" hidden>
+      <header><span id="chat-title">Chat</span><button class="close" data-close="chat" title="Close">×</button></header>
+      <ul id="chat-users"></ul>
+      <div id="chat-log"></div>
+      <form id="chat-form"><input id="chat-input" placeholder="Message" autocomplete="off"><button>Send</button></form>
+    </aside>
+  </div>
+
+  <footer>
+    <div id="palette"><div id="preview"><div id="preview-bg"></div><div id="preview-fg"></div></div><div id="swatches"></div></div>
+    <div id="status"></div>
+  </footer>
+</div>
+
+<dialog id="dlg-saveas">
+  <form method="dialog">
+    <h2>Save As</h2>
+    <label>Name <input id="saveas-name" required></label>
+    <label>Format
+      <select id="saveas-format">
+        <option value="ans">PC ANSI (.ans)</option>
+        <option value="amiga-ans">Amiga ANSI (.ans)</option>
+        <option value="xb">XBin (.xb)</option>
+        <option value="bin">Binary Text (.bin)</option>
+        <option value="txt">Amiga ASCII (.txt)</option>
+        <option value="png">PNG image (.png)</option>
+      </select>
+    </label>
+    <p id="saveas-note" class="note"></p>
+    <menu><button value="ok" class="default">Save</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-connect">
+  <form method="dialog">
+    <h2>Connect to Server</h2>
+    <label>Server address <input id="connect-host" placeholder="thehostel.bbs.io" required></label>
+    <label>Port <input id="connect-port" type="number" min="1" max="65535" value="8000" required></label>
+    <label>Password <input id="connect-pass" type="password" autocomplete="off"></label>
+    <p class="note">Your name and group are the author and group in Settings. A drawing name on the server can be typed after a slash (host/name).</p>
+    <p id="connect-warning" class="note warn" hidden></p>
+    <menu><button value="ok" class="default">Connect</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-size">
+  <form method="dialog">
+    <h2>Canvas Size</h2>
+    <label>Columns <input id="size-columns" type="number" min="1" max="2000" required></label>
+    <label>Rows <input id="size-rows" type="number" min="1" max="10000" required></label>
+    <menu><button value="ok" class="default">Resize</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-sauce">
+  <form method="dialog">
+    <h2>SAUCE Info</h2>
+    <label>Title <input id="sauce-title" maxlength="35"></label>
+    <label>Author <input id="sauce-author" maxlength="20"></label>
+    <label>Group <input id="sauce-group" maxlength="20"></label>
+    <label>Comments <textarea id="sauce-comments" rows="4"></textarea></label>
+    <menu><button value="ok" class="default">OK</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-font">
+  <form method="dialog">
+    <h2>Font</h2>
+    <select id="font-list" size="14"></select>
+    <menu><button value="ok" class="default">Use Font</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-settings">
+  <form method="dialog">
+    <h2>Settings</h2>
+    <p class="note">Your author name and group go into the SAUCE info of new drawings, and they're your name on servers.</p>
+    <label>Author <input id="settings-author" maxlength="20"></label>
+    <label>Group <input id="settings-group" maxlength="20"></label>
+    <menu><button value="ok" class="default">OK</button><button value="cancel" formnovalidate>Cancel</button></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-message">
+  <form method="dialog">
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <menu id="message-buttons"></menu>
+  </form>
+</dialog>
+
+<dialog id="dlg-about">
+  <form method="dialog" class="about">
+    <img src="icon.png" alt="" width="96" height="96">
+    <h2>AmMoebius</h2>
+    <p id="about-version"></p>
+    <p>The Amiga edition of MoebiusXBIN: an ANSI, XBin and Amiga ASCII editor, in your web browser.</p>
+    <p class="note">Based on Moebius by Andy Herbert and MoebiusXBIN by Heikki Lotvonen (Apache 2.0).</p>
+    <p><a href="https://github.com/hannibalpeck/AmMoebius-Web" target="_blank" rel="noopener">github.com/hannibalpeck/AmMoebius-Web</a></p>
+    <menu><button value="ok" class="default">OK</button></menu>
+  </form>
+</dialog>
+
+<input type="file" id="file-open" hidden>
+<input type="file" id="file-import" hidden>
+
+<script src="engine-wasm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
