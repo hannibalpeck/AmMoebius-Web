@@ -11,7 +11,7 @@
   // MARK: - Engine
 
   const wasmBytes = Uint8Array.from(atob(window.AMMOEBIUS_WASM), (c) => c.charCodeAt(0));
-  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  const { instance, module: engineModule } = await WebAssembly.instantiate(wasmBytes, {});
   const w = instance.exports;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -488,7 +488,7 @@
 
   const ARENA = "https://asciiarena.se";
   const ARENA_PAGE = 50;
-  const arena = { items: [], page: 0, pages: 0, total: 0, selected: -1, request: null, opening: null, timer: null };
+  const arena = { logos: false, items: [], page: 0, pages: 0, total: 0, selected: -1, request: null, opening: null, timer: null };
 
   // The characters of CP437's upper half, for the PC collections (the API sends Unicode).
   const CP437_HIGH = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
@@ -509,10 +509,51 @@
 
   /** LhA and zip files: the API has no readable text for these. */
   const isArchive = (c) => /^archive$/i.test(c.type) || /\.(lha|lzh|lzx|zip)$/i.test(c.filename);
+  const canOpen = (c) => !!c && !isArchive(c) && (!arena.logos || !!c.text.trim());
+
+  /** A logo from the API in the shape of a collection, with its text. */
+  function arenaLogo(l) {
+    return {
+      id: l.id, name: l.label || "Logo", type: "", filename: l.filename, collection: l.colly_name, url: l.html_url,
+      artists: l.artist ? [l.artist] : [], crews: l.crew ? [l.crew] : [], text: l.text || "",
+    };
+  }
+  const isPC = (item, text) => /^cp437$/i.test(item.type) || /[\u0100-\uffff]/.test(text);
+
+  // Logo previews are drawn by a second engine, so they look the same as in the editor and leave the drawing alone.
+  let previewEngine = null;
+  async function arenaPreview(logo) {
+    const box = $("arena-preview"), view = $("arena-preview-canvas");
+    view.hidden = !logo || !canOpen(logo);
+    if (view.hidden) return;
+    const e = ((previewEngine ||= (await WebAssembly.instantiate(engineModule, {})).exports));
+    if (logo !== arena.items[arena.selected]) return;
+    const run = (command) => {
+      const json = encoder.encode(JSON.stringify(command));
+      const p = e.alloc(json.length);
+      new Uint8Array(e.memory.buffer, p, json.length).set(json);
+      const n = e.command(p, json.length);
+      e.dealloc(p, json.length);
+      return JSON.parse(decoder.decode(new Uint8Array(e.memory.buffer, e.json_ptr(), n)));
+    };
+    const file = arenaFile(logo, logo.text);
+    const ptr = e.alloc(file.length);
+    new Uint8Array(e.memory.buffer, ptr, file.length).set(file);
+    run({ cmd: "open", name: "logo.txt", ptr, len: file.length });
+    e.dealloc(ptr, file.length);
+    const d = run({ cmd: "state" });
+    const rows = Math.min(d.rows, 400);
+    const pw = d.columns * d.font_width, ph = rows * d.font_height;
+    const pixels = e.render(0, 0, d.columns, rows, settings.amigaMode ? 1 : 0);
+    view.width = pw;
+    view.height = ph;
+    view.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer, pixels, pw * ph * 4).slice(), pw, ph), 0, 0);
+    box.scrollTo(0, 0);
+  }
 
   /** The API's text as an 8-bit file with SAUCE info: the width, the font and who made it. */
   function arenaFile(colly, text) {
-    const pc = /^cp437$/i.test(colly.type) || /[\u0100-\uffff]/.test(text);
+    const pc = isPC(colly, text);
     const lines = text.replace(/\r\n?/g, "\n").split("\n").map((line) => {
       let out = "";
       for (const c of line) {
@@ -521,6 +562,7 @@
       }
       return out.trimEnd();
     });
+    if (arena.logos) while (lines.length > 1 && !lines[lines.length - 1]) lines.pop();
     // As wide as the art. Far longer lines are text or lost cursor codes, and wrap.
     const columns = lines.reduce((w, l) => (l.length <= 200 ? Math.max(w, l.length) : w), 80);
     const code = (c) => {
@@ -551,6 +593,8 @@
     sauce[1 + 94] = 1; // character data...
     sauce[1 + 95] = 1; // ...ANSI
     view.setUint16(96, columns, true);
+    // A logo's canvas is as high as the logo.
+    if (arena.logos) view.setUint16(98, lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / columns)), 0), true);
     sauce[1 + 105] = 2;
     if (pc) encoder.encodeInto("IBM VGA", sauce.subarray(1 + 106));
     const file = new Uint8Array(bytes.length + sauce.length);
@@ -574,14 +618,23 @@
     } else {
       $("arena-list").removeAttribute("aria-activedescendant");
     }
-    $("arena-open").disabled = !colly || isArchive(colly) || !!arena.opening;
+    $("arena-open").disabled = $("arena-insert").disabled = !canOpen(colly) || !!arena.opening;
     const link = $("arena-link");
     link.hidden = !colly;
-    if (colly) link.href = `${ARENA}/release/${encodeURIComponent(colly.filename)}`;
+    if (colly) {
+      const place = arena.logos ? (colly.url || "").match(/#[\w-]+$/)?.[0] || "" : "";
+      link.href = `${ARENA}/release/${encodeURIComponent(colly.filename)}${place}`;
+    }
+    if (arena.logos) arenaPreview(colly);
     let note = "";
     if (colly && isArchive(colly)) note = "This one is an archive (LhA or zip), which can't be opened here. You can get it on the site.";
     else if (colly && /^ansi$/i.test(colly.type)) note = "aSCIIaRENA sends the text only, so ANSI colours are missing and the layout can differ.";
+    else if (colly && arena.logos && !canOpen(colly)) note = "aSCIIaRENA has no text for this logo.";
+    else if (colly && arena.logos && isPC(colly, colly.text) && !/^IBM/.test(st.font)) {
+      note = "This logo uses PC characters. Inserted in this drawing it needs an IBM font (Canvas → Font).";
+    }
     $("arena-note").textContent = note;
+    $("arena-from").textContent = colly && arena.logos && colly.collection ? `From “${colly.collection}”` : "";
   }
 
   function arenaRow(colly, index) {
@@ -589,8 +642,8 @@
     row.className = "arena-row";
     row.id = `arena-row-${index}`;
     row.setAttribute("role", "option");
-    if (isArchive(colly)) row.classList.add("archive");
-    const size = colly.filesize < 1024 ? `${colly.filesize} B` : `${Math.round(colly.filesize / 1024)} K`;
+    if (!canOpen(colly)) row.classList.add("archive");
+    const size = arena.logos ? colly.text.split("\n").length : colly.filesize < 1024 ? `${colly.filesize} B` : `${Math.round(colly.filesize / 1024)} K`;
     for (const text of [colly.name || colly.filename, colly.artists.join(", "), colly.crews.join(", "), colly.year || "", isArchive(colly) ? "archive" : size]) {
       const cell = document.createElement("span");
       cell.textContent = text;
@@ -598,7 +651,7 @@
       row.appendChild(cell);
     }
     row.addEventListener("click", () => arenaSelect(index));
-    row.addEventListener("dblclick", arenaOpen);
+    row.addEventListener("dblclick", () => arenaOpen());
     return row;
   }
 
@@ -617,21 +670,29 @@
       arenaSelect(-1);
     }
     arenaStatus("Loading…");
-    const [sort, order] = $("arena-sort").value.split(" ");
-    const params = new URLSearchParams({ page: arena.page + 1, per_page: ARENA_PAGE, sort, order });
+    const logos = arena.logos, what = logos ? "logos" : "collections";
+    const params = new URLSearchParams({ page: arena.page + 1, per_page: ARENA_PAGE });
+    if (!logos) {
+      const [sort, order] = $("arena-sort").value.split(" ");
+      params.set("sort", sort);
+      params.set("order", order);
+      const year = $("arena-year").value.trim();
+      if (/^\d{4}$/.test(year)) params.set("year", year);
+    }
     const text = $("arena-search").value.trim();
     if (text) params.set($("arena-field").value, text);
     try {
-      const { data, meta } = await arenaGet(`/collys?${params}`, request.signal);
+      const { data, meta } = await arenaGet(`/${logos ? "logos" : "collys"}?${params}`, request.signal);
       if (arena.request !== request) return;
       arena.page = meta.page;
       arena.pages = meta.total_pages;
-      for (const colly of data) {
+      for (const item of data) {
+        const colly = logos ? arenaLogo(item) : item;
         list.appendChild(arenaRow(colly, arena.items.length));
         arena.items.push(colly);
       }
-      if (meta.total) arenaStatus(`${arena.items.length} of ${meta.total} collections`);
-      else arenaStatus("Nothing found. Try another search, or search by title, artist or crew.");
+      if (meta.total) arenaStatus(`${arena.items.length} of ${meta.total} ${what}`);
+      else arenaStatus(params.has("year") ? `Nothing found from ${params.get("year")}. Try another search, or clear the year.` : "Nothing found. Try another search, or search by title, artist or crew.");
     } catch (e) {
       if (e.name !== "AbortError" && arena.request === request) arenaStatus(e.message);
     } finally {
@@ -639,9 +700,45 @@
     }
   }
 
+  /** Switches between whole collections and single logos. */
+  function arenaKind(logos) {
+    if (logos === arena.logos) return;
+    arenaSelect(-1);
+    arena.logos = logos;
+    $("arena-collections").setAttribute("aria-pressed", !logos);
+    $("arena-logos").setAttribute("aria-pressed", logos);
+    $("dlg-arena").classList.toggle("logos", logos);
+    $("arena-search").placeholder = logos ? "Search logos" : "Search collections";
+    const heads = logos ? ["Logo", "Artist", "Crew", "", "Rows"] : ["Title", "Artist", "Crew", "Year", "Size"];
+    document.querySelectorAll(".arena-head span").forEach((h, i) => (h.textContent = heads[i]));
+    arenaLoad();
+  }
+
+  /** Puts the selected logo in the current drawing, below the cursor's line. */
+  function arenaInsert() {
+    const logo = arena.items[arena.selected];
+    if (!arena.logos || !canOpen(logo)) return;
+    const bytes = arenaFile(logo, logo.text);
+    $("dlg-arena").close();
+    const answer = act({ cmd: "import", name: "logo.txt" }, bytes);
+    if (answer.error) return message("Couldn't insert the logo", answer.error);
+    scrollToCursor();
+    if (answer.cut_columns > 0) {
+      message("Inserted, with a warning",
+        `The logo is ${answer.columns + answer.cut_columns} columns wide; everything past column ${answer.columns} was cut off.`);
+    }
+  }
+
   async function arenaOpen() {
     const colly = arena.items[arena.selected];
-    if (!colly || isArchive(colly) || arena.opening || !confirmDiscard()) return;
+    if (!canOpen(colly) || arena.opening || !confirmDiscard()) return;
+    if (arena.logos) {
+      const bytes = arenaFile(colly, colly.text);
+      $("dlg-arena").close();
+      const name = colly.name.replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 40) || "logo";
+      loadDrawing(`${name}.txt`, bytes);
+      return;
+    }
     const opening = (arena.opening = new AbortController());
     $("arena-open").disabled = true;
     arenaStatus(`Opening ${colly.name || colly.filename}…`);
@@ -678,7 +775,7 @@
     if (!arena.items.length) arenaLoad();
     else {
       arenaSelect(arena.selected);
-      arenaStatus(`${arena.items.length} collections shown`);
+      arenaStatus(`${arena.items.length} ${arena.logos ? "logos" : "collections"} shown`);
     }
   }
 
@@ -686,6 +783,14 @@
     clearTimeout(arena.timer);
     arena.timer = setTimeout(() => arenaLoad(), 350);
   });
+  $("arena-year").addEventListener("input", () => {
+    if (!/^(\d{4})?$/.test($("arena-year").value.trim())) return;
+    clearTimeout(arena.timer);
+    arena.timer = setTimeout(() => arenaLoad(), 350);
+  });
+  $("arena-collections").addEventListener("click", () => arenaKind(false));
+  $("arena-logos").addEventListener("click", () => arenaKind(true));
+  $("arena-insert").addEventListener("click", arenaInsert);
   $("arena-field").addEventListener("change", () => $("arena-search").value.trim() && arenaLoad());
   $("arena-sort").addEventListener("change", () => arenaLoad());
   $("arena-list").addEventListener("scroll", (e) => {
@@ -705,7 +810,7 @@
       else arenaLoad();
     }
   });
-  $("arena-open").addEventListener("click", arenaOpen);
+  $("arena-open").addEventListener("click", () => arenaOpen());
   $("arena-cancel").addEventListener("click", () => $("dlg-arena").close());
 
   function today() {
