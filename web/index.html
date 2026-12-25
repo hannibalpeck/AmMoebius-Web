@@ -68,7 +68,7 @@
 <dialog id="dlg-arena" aria-labelledby="arena-heading">
   <h2 id="arena-heading">Open from aSCIIaRENA</h2>
   <div class="arena-kind" role="group" aria-label="Show">
-    <button type="button" id="arena-collections" aria-pressed="true">Collections</button><button type="button" id="arena-logos" aria-pressed="false">Logos</button>
+    <button type="button" id="arena-collections" aria-pressed="true">Collections</button><button type="button" id="arena-logos" aria-pressed="false">Logos</button><button type="button" id="arena-wall" aria-pressed="false">Logo Wall</button>
   </div>
   <div class="arena-bar">
     <input id="arena-search" type="text" placeholder="Search collections" aria-label="Search collections" autocomplete="off" spellcheck="false">
@@ -76,6 +76,12 @@
       <option value="q">Title</option>
       <option value="artist">Artist</option>
       <option value="crew">Crew</option>
+    </select>
+    <select id="arena-type" aria-label="Type">
+      <option value="">All types</option>
+      <option value="ASCII">ASCII</option>
+      <option value="ANSI">ANSI</option>
+      <option value="CP437">PC (CP437)</option>
     </select>
     <input id="arena-year" placeholder="Year" aria-label="Year" inputmode="numeric" maxlength="4" autocomplete="off">
     <select id="arena-sort" aria-label="Sort by">

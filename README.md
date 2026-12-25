@@ -46,9 +46,9 @@ Some shortcuts of the other versions (new window, settings, chat) belong to the 
   group in Settings. The chat and the other people's cursors appear while connected. If the connection drops, the
   drawing stays as an unsaved copy and you can reconnect.
 - **aSCIIaRENA**: File → Open from aSCIIaRENA searches the collections on [asciiarena.se](https://asciiarena.se) by
-  title, artist or crew and opens one as a drawing, with its title, artist and crew in the SAUCE info. It uses the
-  **Logos** in the same window finds single logos, with a preview, to open or to insert below the cursor. It uses the
-  site's public API, which sends text only: ANSI collections open without colours, and LhA/zip archives can't be opened.
+  title, artist or crew and opens the original file, ANSI colours and SAUCE info included. **Logos** finds single logos
+  from the collections (text only) and **Logo Wall** the site's own logos, both with a preview, to open or to insert
+  below the cursor. It uses the site's public API. LhA/zip archives can't be opened.
 - **Settings** are kept in the browser (localStorage).
 
 ## How it's built
