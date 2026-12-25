@@ -67,9 +67,6 @@
 
 <dialog id="dlg-arena" aria-labelledby="arena-heading">
   <h2 id="arena-heading">Open from aSCIIaRENA</h2>
-  <div class="arena-kind" role="group" aria-label="Show">
-    <button type="button" id="arena-collections" aria-pressed="true">Collections</button><button type="button" id="arena-logos" aria-pressed="false">Logos</button><button type="button" id="arena-wall" aria-pressed="false">Logo Wall</button>
-  </div>
   <div class="arena-bar">
     <input id="arena-search" type="text" placeholder="Search collections" aria-label="Search collections" autocomplete="off" spellcheck="false">
     <select id="arena-field" aria-label="Search by">
@@ -93,12 +90,10 @@
   </div>
   <div class="arena-row arena-head" aria-hidden="true"><span>Title</span><span>Artist</span><span>Crew</span><span>Year</span><span>Size</span></div>
   <div id="arena-list" role="listbox" aria-label="Collections" tabindex="0"></div>
-  <div id="arena-preview"><canvas id="arena-preview-canvas" hidden></canvas></div>
-  <p class="note"><span id="arena-status" role="status"></span><span id="arena-from"></span></p>
+  <p id="arena-status" class="note" role="status"></p>
   <p id="arena-note" class="note warn"></p>
   <menu>
     <button type="button" id="arena-open" class="default" disabled>Open</button>
-    <button type="button" id="arena-insert" disabled>Insert Below Cursor</button>
     <button type="button" id="arena-cancel">Cancel</button>
     <a id="arena-link" target="_blank" rel="noopener" hidden>View on asciiarena.se</a>
   </menu>

@@ -100,21 +100,9 @@ dialog .default { background: var(--accent); color: #fff; border: 1px solid #255
 #arena-list { height: min(380px, 50vh); overflow-y: scroll; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
 .arena-row.archive { color: #999; }
 .arena-row[aria-selected="true"] { background: var(--accent); color: #fff; }
-#arena-list + #arena-preview + .note { display: flex; justify-content: space-between; gap: 16px; min-height: 16px; }
-.arena-kind { display: flex; margin-bottom: 10px; }
-.arena-kind button { padding: 4px 14px; border: 1px solid #bbb; background: #fff; }
-.arena-kind button { border-radius: 0; }
-.arena-kind button:not(:last-child) { border-right: 0; }
-.arena-kind button:first-child { border-radius: 6px 0 0 6px; }
-.arena-kind button:last-child { border-radius: 0 6px 6px 0; }
-.arena-kind button[aria-pressed="true"] { background: #cfd8e8; border-color: #8ca0c4; }
+#arena-status { min-height: 16px; }
 #dlg-arena #arena-year { width: 60px; flex: none; }
-#arena-preview { display: none; height: min(260px, 32vh); margin-top: 8px; overflow: auto; background: #000; border-radius: 5px; }
-#arena-preview-canvas { display: block; margin: 8px auto; }
-#dlg-arena.logos #arena-preview { display: block; }
-#dlg-arena.logos #arena-list { height: min(190px, 24vh); }
-#dlg-arena.logos #arena-sort, #dlg-arena.logos #arena-year, #dlg-arena.logos #arena-type, #dlg-arena.wall #arena-field, #dlg-arena:not(.logos) #arena-insert { display: none; }
 #arena-note { min-height: 16px; }
 #dlg-arena menu { align-items: center; }
 #arena-link { margin-right: auto; }
-#arena-open:disabled, #arena-insert:disabled { opacity: .4; }
+#arena-open:disabled { opacity: .4; }
