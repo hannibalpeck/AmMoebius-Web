@@ -23,6 +23,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Browsers keep old files for a while. A new address per version stops them mixing the new page with an old script.
+      - name: Stamp the version on the script and style addresses
+        run: |
+          sed -i -E "s/(src|href)=\"(app\.js|engine-wasm\.js|style\.css)\"/\1=\"\2?v=${GITHUB_SHA::8}\"/" web/index.html
+          test "$(grep -c "?v=${GITHUB_SHA::8}" web/index.html)" = 3
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
